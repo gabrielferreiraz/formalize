@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import bcrypt from "bcryptjs";
 import { BCRYPT_COST } from "@/lib/password";
+import { findUserByEmail, normalizeEmail } from "@/lib/user-email";
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -35,6 +36,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Campos obrigatórios faltando" }, { status: 400 });
   }
 
+  if (await findUserByEmail(email)) {
+    return NextResponse.json({ error: "E-mail já cadastrado" }, { status: 409 });
+  }
+
   const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
 
   try {
@@ -44,7 +49,7 @@ export async function POST(req: NextRequest) {
         primaryColor: primaryColor || "#000000",
         users: {
           create: {
-            email,
+            email: normalizeEmail(email),
             password: hashedPassword,
             name: `${name} Admin`,
             role: "ARTIST_ADMIN",

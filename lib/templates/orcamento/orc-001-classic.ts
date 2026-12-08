@@ -320,7 +320,7 @@ export async function buildOrc001(
     <!-- Topo da Página -->
     <div class="top-bar">
         <div class="logo-box">${escapeHtml(artist.name || "NOME DO ARTISTA")}</div>
-        ${artist.instagram ? `<div class="social-handle">${artist.instagram.replace('https://www.instagram.com/', '@').replace('https://instagram.com/', '@').replace('/', '')}</div>` : ''}
+        ${artist.instagram ? `<div class="social-handle">${escapeHtml(artist.instagram.replace('https://www.instagram.com/', '@').replace('https://instagram.com/', '@').replace('/', ''))}</div>` : ''}
     </div>
 
     <!-- Título Principal -->

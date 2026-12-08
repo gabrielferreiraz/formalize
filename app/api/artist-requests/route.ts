@@ -71,26 +71,31 @@ export async function POST(req: NextRequest) {
     ? `https://${process.env.NEXT_PUBLIC_ROOT_DOMAIN}`
     : "https://app.formalize.com.br";
 
+  const clip = (s: string, max: number) => s.replace(/[\r\n]+/g, " ").trim().slice(0, max);
+
   const lines = [
     "🎵 *Nova solicitação no Formalize!*",
     "",
-    `*Nome:* ${name.trim()}`,
-    `*Artista:* ${artistName.trim()}`,
-    ...(categoria?.trim() ? [`*Categoria:* ${categoria.trim()}`] : []),
-    `*WhatsApp:* ${whatsapp.trim()}`,
-    `*E-mail:* ${email.trim()}`,
+    `*Nome:* ${clip(name, 100)}`,
+    `*Artista:* ${clip(artistName, 100)}`,
+    ...(categoria?.trim() ? [`*Categoria:* ${clip(categoria, 40)}`] : []),
+    `*WhatsApp:* ${clip(whatsapp, 30)}`,
+    `*E-mail:* ${clip(email, 120)}`,
     `*Tem contrato próprio:* ${temContrato ? "Sim ✅" : "Não"}`,
-    ...(message?.trim() ? ["", `*Mensagem:* "${message.trim()}"`] : []),
+    ...(message?.trim() ? ["", `*Mensagem:* "${clip(message, 400)}"`] : []),
     "",
     `👉 ${appUrl}/super-admin/solicitacoes`,
   ];
 
-  sendWhatsAppTextMessage({
-    number: process.env.ADMIN_NOTIFY_WHATSAPP ?? "5567981783902",
-    message: lines.join("\n"),
-  }).catch((err: unknown) => {
-    logger.warn({ err, action: "notify.new-request" }, "WhatsApp admin notification failed");
-  });
+  const adminNotifyNumber = process.env.ADMIN_NOTIFY_WHATSAPP;
+  if (adminNotifyNumber) {
+    sendWhatsAppTextMessage({
+      number: adminNotifyNumber,
+      message: lines.join("\n"),
+    }).catch((err: unknown) => {
+      logger.warn({ err, action: "notify.new-request" }, "WhatsApp admin notification failed");
+    });
+  }
 
   return NextResponse.json({ ok: true });
 }

@@ -56,7 +56,7 @@ export async function GET() {
     buildOrc002(SAMPLE_ARTIST as any, SAMPLE_DATA, undefined, null),
   ]);
 
-  const payload = JSON.stringify({ html001, html002 });
+  const payload = JSON.stringify({ html001, html002 }).replace(/</g, "\\u003c");
 
   const page = `<!DOCTYPE html>
 <html>
@@ -84,11 +84,11 @@ export async function GET() {
   <div class="grid">
     <div class="panel classic">
       <div class="label">orc-001 — Classic (dark) — atual padrão</div>
-      <iframe id="f1"></iframe>
+      <iframe id="f1" sandbox="allow-same-origin"></iframe>
     </div>
     <div class="panel">
       <div class="label">orc-002 — Light — em revisão</div>
-      <iframe id="f2"></iframe>
+      <iframe id="f2" sandbox="allow-same-origin"></iframe>
     </div>
   </div>
   <script>

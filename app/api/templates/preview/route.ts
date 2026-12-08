@@ -3,10 +3,14 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { sendToGotenberg } from "@/lib/gotenberg";
 import { resolvePreviewHtml } from "@/lib/templates/preview-data";
+import { ORCAMENTO_TEMPLATES, CONTRATO_TEMPLATES } from "@/lib/templates/registry";
+
+const VALID_ORC_IDS = new Set(ORCAMENTO_TEMPLATES.map((t) => t.id));
+const VALID_CTR_IDS = new Set(CONTRATO_TEMPLATES.map((t) => t.id));
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user.artistId) {
+  if (!session?.user.artistId || session.user.active === false) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -16,6 +20,11 @@ export async function GET(req: NextRequest) {
 
   if (!templateId || !type || !["orcamento", "contrato"].includes(type)) {
     return NextResponse.json({ error: "id e type obrigatórios" }, { status: 400 });
+  }
+
+  const validSet = type === "orcamento" ? VALID_ORC_IDS : VALID_CTR_IDS;
+  if (!validSet.has(templateId)) {
+    return NextResponse.json({ error: "Template inválido" }, { status: 400 });
   }
 
   const html = await resolvePreviewHtml(session.user.artistId, templateId, type);

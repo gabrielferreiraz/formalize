@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { hash } from "bcryptjs";
 import { sendWhatsAppTextMessage, formatWhatsAppNumber } from "@/lib/whatsapp";
 import { requestLogger } from "@/lib/logger";
-import { BCRYPT_COST } from "@/lib/password";
+import { BCRYPT_COST, generateResetToken } from "@/lib/password";
+import { findUserByEmail, normalizeEmail } from "@/lib/user-email";
 
 const TOKEN_TTL_HOURS = 2;
 
@@ -33,7 +34,13 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const data: Record<string, unknown> = {};
   if (body.name !== undefined) data.name = body.name;
-  if (body.email !== undefined) data.email = body.email;
+  if (body.email !== undefined && body.email !== user.email) {
+    const owner = await findUserByEmail(body.email);
+    if (owner && owner.id !== uid) {
+      return NextResponse.json({ error: "E-mail já cadastrado" }, { status: 409 });
+    }
+    data.email = normalizeEmail(body.email);
+  }
   if (body.password) data.password = await hash(body.password, BCRYPT_COST);
   if (typeof body.active === "boolean") data.active = body.active;
   if (typeof body.forcePasswordChange === "boolean") data.forcePasswordChange = body.forcePasswordChange;
@@ -78,11 +85,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         // reset de uso único (mesmo fluxo self-service de forgot-password) e
         // deixa o próprio usuário definir a senha final.
         await prisma.passwordResetToken.deleteMany({
-          where: { email: user.email, usedAt: null },
+          where: { email: updated.email, usedAt: null },
         });
         const resetToken = await prisma.passwordResetToken.create({
           data: {
-            email: user.email,
+            email: updated.email,
+            token: generateResetToken(),
             expiresAt: new Date(Date.now() + TOKEN_TTL_HOURS * 60 * 60 * 1000),
           },
         });

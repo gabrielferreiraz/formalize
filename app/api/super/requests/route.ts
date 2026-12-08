@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
 import { sendWhatsAppTextMessage, formatWhatsAppNumber } from "@/lib/whatsapp";
-import { BCRYPT_COST } from "@/lib/password";
+import { BCRYPT_COST, generateResetToken } from "@/lib/password";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -69,6 +69,7 @@ export async function PATCH(req: NextRequest) {
       firstLoginToken = await tx.passwordResetToken.create({
         data: {
           email: request.email,
+          token: generateResetToken(),
           expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
         },
       });

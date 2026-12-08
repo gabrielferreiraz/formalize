@@ -60,6 +60,26 @@ const ARTIST_SELECT = {
 // rebaixar logo/background do R2 a cada clique nesse fluxo de comparação.
 const PREVIEW_HTML_CACHE = new Map<string, { html: string; ts: number }>();
 const PREVIEW_CACHE_TTL = 5 * 60 * 1000;
+const PREVIEW_CACHE_MAX_ENTRIES = 100;
+
+export function invalidatePreviewHtmlCache(artistId: string) {
+  const prefix = `${artistId}:`;
+  PREVIEW_HTML_CACHE.forEach((_v, key) => {
+    if (key.startsWith(prefix)) PREVIEW_HTML_CACHE.delete(key);
+  });
+}
+
+function prunePreviewCache() {
+  const now = Date.now();
+  PREVIEW_HTML_CACHE.forEach((v, k) => {
+    if (now - v.ts >= PREVIEW_CACHE_TTL) PREVIEW_HTML_CACHE.delete(k);
+  });
+  while (PREVIEW_HTML_CACHE.size > PREVIEW_CACHE_MAX_ENTRIES) {
+    const oldest = PREVIEW_HTML_CACHE.keys().next().value;
+    if (!oldest) break;
+    PREVIEW_HTML_CACHE.delete(oldest);
+  }
+}
 
 /**
  * Monta o HTML de um template específico com dado de exemplo — usado tanto
@@ -89,8 +109,8 @@ export async function resolvePreviewHtml(
   const sampleData = type === "orcamento" ? SAMPLE_ORC : SAMPLE_CTR;
 
   const [logoResult, backgroundResult] = await Promise.all([
-    artist.logoUrl ? fetchWithCache(artist.logoUrl) : Promise.resolve(null),
-    artist.backgroundUrl ? fetchWithCache(artist.backgroundUrl) : Promise.resolve(null),
+    artist.logoUrl ? fetchWithCache(artist.logoUrl).catch(() => null) : Promise.resolve(null),
+    artist.backgroundUrl ? fetchWithCache(artist.backgroundUrl).catch(() => null) : Promise.resolve(null),
   ]);
   const preloaded = {
     logo: logoResult ? { base64: logoResult.buffer.toString("base64"), mime: logoResult.mime } : null,
@@ -99,5 +119,6 @@ export async function resolvePreviewHtml(
 
   const html = await buildTemplate(type, artistWithTemplate, sampleData, undefined, preloaded);
   PREVIEW_HTML_CACHE.set(cacheKey, { html, ts: Date.now() });
+  prunePreviewCache();
   return html;
 }

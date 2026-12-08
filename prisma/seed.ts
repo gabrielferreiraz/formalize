@@ -9,9 +9,13 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Seed bloqueado em produção.");
+  }
+
   // ── SUPER_ADMIN ────────────────────────────────────────────────────────────
-  const superEmail = "admin@formalize.com";
-  const superPass = "Admin@123";
+  const superEmail = process.env.SEED_ADMIN_EMAIL || "admin@formalize.local";
+  const superPass = process.env.SEED_ADMIN_PASSWORD || "DevAdmin!2026";
   const superHashed = await hash(superPass, BCRYPT_COST);
 
   const existingSuper = await prisma.user.findFirst({
@@ -21,7 +25,7 @@ async function main() {
   if (existingSuper) {
     await prisma.user.update({
       where: { id: existingSuper.id },
-      data: { password: superHashed, name: "Super Admin" },
+      data: { name: "Super Admin" },
     });
     console.log(`✔ SUPER_ADMIN atualizado: ${superEmail}`);
   } else {
@@ -31,48 +35,44 @@ async function main() {
     console.log(`✔ SUPER_ADMIN criado: ${superEmail}`);
   }
 
-  // ── Artista de teste (Givago) ──────────────────────────────────────────────
-  const givagoCnpj = "43.778.093/0001-92";
-  const givagoData = {
-    name: "Givago",
+  // ── Artista de teste (dados fictícios) ─────────────────────────────────────
+  const demoCnpj = "00.000.000/0001-00";
+  const demoData = {
+    name: "Artista Demo",
     primaryColor: "#E8A045",
     secondaryColor: "#ffffff",
-    whatsapp: "556796921144",
-    instagram: "https://www.instagram.com/givagooficial/",
-    spotify: "https://open.spotify.com/intl-pt/artist/3guvb3bxPViYo54onCswVL",
-    x: "https://twitter.com/twittdogivago",
-    youtube: "https://www.youtube.com/@givagooficial7794",
-    logoUrl: "https://pub-8b013d06768841f7a14bf65b8219e6f6.r2.dev/assets/givago/logo.png",
-    instruments: "Bateria, Percussão, Guitarra, Baixo, Sanfona",
-    website: "www.givagooficial.com.br",
-    legalName: "Victor Givago Barbosa Caneppele",
-    cnpj: givagoCnpj,
+    whatsapp: "5511999999999",
+    instagram: "https://www.instagram.com/artistademo/",
+    instruments: "Bateria, Percussão, Guitarra, Baixo, Teclado",
+    website: "www.artistademo.local",
+    legalName: "Artista Demo Produções Artísticas LTDA",
+    cnpj: demoCnpj,
     address: {
-      rua: "Rua das Folhagens",
-      numero: "280",
-      bairro: "Carandá Bosque",
+      rua: "Rua Exemplo",
+      numero: "100",
+      bairro: "Centro",
       cidade: "Campo Grande",
-      estado: "MS"
+      estado: "MS",
     },
     bankInfo: {
-      titular: "Victor Givago Barbosa Caneppele",
-      pix: "CNPJ 43.778.093/0001-92",
-      banco: "Inter",
-      conta: "22616151-0",
-      agencia: "0001"
+      titular: "Artista Demo Produções Artísticas LTDA",
+      pix: "00.000.000/0001-00",
+      banco: "Banco Exemplo",
+      conta: "000000-0",
+      agencia: "0001",
     },
     status: "ACTIVE" as const,
   };
 
-  const existingGivago = await prisma.artist.findFirst({ where: { cnpj: givagoCnpj } });
-  const artist = existingGivago
-    ? await prisma.artist.update({ where: { id: existingGivago.id }, data: givagoData })
-    : await prisma.artist.create({ data: givagoData });
+  const existingArtistRecord = await prisma.artist.findFirst({ where: { cnpj: demoCnpj } });
+  const artist = existingArtistRecord
+    ? await prisma.artist.update({ where: { id: existingArtistRecord.id }, data: demoData })
+    : await prisma.artist.create({ data: demoData });
   console.log(`✔ Artista: ${artist.name} (id: ${artist.id})`);
 
   // ── ARTIST_ADMIN vinculado ao artista ──────────────────────────────────────
-  const artistEmail = "givago@formalize.com";
-  const artistPass = "Givago@123";
+  const artistEmail = process.env.SEED_ARTIST_EMAIL || "artista@formalize.local";
+  const artistPass = process.env.SEED_ARTIST_PASSWORD || "DevArtist!2026";
   const artistHashed = await hash(artistPass, BCRYPT_COST);
 
   const existingArtist = await prisma.user.findFirst({
@@ -82,7 +82,7 @@ async function main() {
   if (existingArtist) {
     await prisma.user.update({
       where: { id: existingArtist.id },
-      data: { password: artistHashed, name: "Givago" },
+      data: { name: "Artista Demo" },
     });
     console.log(`✔ ARTIST_ADMIN atualizado: ${artistEmail}`);
   } else {
@@ -90,7 +90,7 @@ async function main() {
       data: {
         email: artistEmail,
         password: artistHashed,
-        name: "Givago",
+        name: "Artista Demo",
         role: "ARTIST_ADMIN",
         artistId: artist.id,
       },
@@ -99,10 +99,13 @@ async function main() {
   }
 
   console.log("");
-  console.log("  SUPER_ADMIN  →  admin@formalize.com  /  Admin@123");
-  console.log("  ARTIST_ADMIN →  givago@formalize.com /  Givago@123");
+  console.log(`  SUPER_ADMIN  →  ${superEmail}`);
+  console.log(`  ARTIST_ADMIN →  ${artistEmail}`);
 }
 
 main()
   .catch((e) => { console.error(e); process.exit(1); })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await prisma.$disconnect();
+    await pool.end();
+  });

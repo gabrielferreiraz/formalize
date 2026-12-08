@@ -772,7 +772,7 @@ function EditModal({
                           boxShadow: "0 6px 32px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.04)",
                         }}
                         title="Preview A4"
-                        sandbox="allow-scripts allow-same-origin"
+                        sandbox="allow-same-origin"
                       />
                     </div>
                   </div>

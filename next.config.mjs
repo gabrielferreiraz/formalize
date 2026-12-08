@@ -43,6 +43,12 @@ const nextConfig = {
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
         ],
       },
+      {
+        source: "/api/super/templates/:slug/pdf",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        ],
+      },
     ];
   },
 };
@@ -54,6 +60,32 @@ const withPWAConfig = withPWA({
   aggressiveFrontEndNavCaching: false,
   reloadOnOnline: false,
   customWorkerSrc: "worker",
+  workboxOptions: {
+    runtimeCaching: [
+      {
+        // Never cache authenticated APIs, admin panels, or dynamic document pages
+        urlPattern: ({ url }) =>
+          url.pathname.startsWith("/api/") ||
+          url.pathname.startsWith("/admin") ||
+          url.pathname.startsWith("/super-admin") ||
+          url.pathname.startsWith("/ver/"),
+        handler: "NetworkOnly",
+      },
+      {
+        // Static assets (images, fonts, JS/CSS chunks)
+        urlPattern: ({ request }) =>
+          request.destination === "style" ||
+          request.destination === "script" ||
+          request.destination === "font" ||
+          request.destination === "image",
+        handler: "StaleWhileRevalidate",
+        options: {
+          cacheName: "static-assets",
+          expiration: { maxEntries: 64, maxAgeSeconds: 7 * 24 * 60 * 60 },
+        },
+      },
+    ],
+  },
 });
 
 export default withPWAConfig(nextConfig);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { assertSuperAdmin } from "@/lib/super-auth";
 
 import { buildCtr001 } from "@/lib/templates/contrato/ctr-001-classic";
 import { buildCtr002 } from "@/lib/templates/contrato/ctr-002-light";
@@ -35,6 +36,9 @@ const budgetTemplates: Record<string, Function> = {
 };
 
 export async function GET(request: NextRequest) {
+  const { error } = await assertSuperAdmin();
+  if (error) return error;
+
   const { searchParams } = new URL(request.url);
   const tipo = searchParams.get("tipo");
   const templateId = searchParams.get("template");

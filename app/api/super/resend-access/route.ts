@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppTextMessage, formatWhatsAppNumber } from "@/lib/whatsapp";
+import { generateResetToken } from "@/lib/password";
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
   const token = await prisma.passwordResetToken.create({
     data: {
       email: artistRequest.email,
+      token: generateResetToken(),
       expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
     },
   });

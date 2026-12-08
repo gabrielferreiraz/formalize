@@ -105,7 +105,8 @@ export async function POST(req: NextRequest) {
       );
     }
     await uploadToR2(key, buffer, asset.mime);
-    const url = getPublicUrl(key);
+    // A chave no R2 é fixa: o ?v= invalida o cache de logo/fundo na hora
+    const url = `${getPublicUrl(key)}?v=${Date.now()}`;
 
     await prisma.artist.update({
       where: { id: artistId },

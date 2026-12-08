@@ -4,9 +4,35 @@ import { hash } from "bcryptjs";
 import { requestLogger, getRequestId } from "@/lib/logger";
 import { BCRYPT_COST } from "@/lib/password";
 
+// Bounded in-memory rate limit: 10 requests per IP per 15 min
+const ipMap = new Map<string, { count: number; resetAt: number }>();
+function rateLimit(ip: string): boolean {
+  const now = Date.now();
+  if (ipMap.size > 1000) {
+    ipMap.forEach((v, k) => {
+      if (v.resetAt < now) ipMap.delete(k);
+    });
+  }
+  const entry = ipMap.get(ip);
+  if (!entry || entry.resetAt < now) {
+    ipMap.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return true;
+  }
+  if (entry.count >= 10) return false;
+  entry.count++;
+  return true;
+}
+
 export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (!rateLimit(ip)) {
+    return NextResponse.json({ error: "Muitas tentativas. Aguarde alguns minutos." }, { status: 429 });
+  }
+
   const token = req.nextUrl.searchParams.get("token");
-  if (!token) return NextResponse.json({ error: "Token inválido" }, { status: 400 });
+  if (!token || token.length > 128) {
+    return NextResponse.json({ error: "Token inválido" }, { status: 400 });
+  }
 
   const record = await prisma.passwordResetToken.findUnique({ where: { token } });
 
@@ -21,7 +47,12 @@ export async function POST(req: NextRequest) {
   const requestId = getRequestId(req);
   const log = requestLogger({ requestId, action: "auth.resetPassword" });
 
-  let body: { token?: string; newPassword?: string };
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (!rateLimit(ip)) {
+    return NextResponse.json({ error: "Muitas tentativas. Aguarde alguns minutos." }, { status: 429 });
+  }
+
+  let body: { token?: unknown; newPassword?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -31,9 +62,16 @@ export async function POST(req: NextRequest) {
 
   const { token, newPassword } = body;
 
-  if (!token || !newPassword || newPassword.length < 6) {
-    log.warn({ hasToken: !!token, passwordLength: newPassword?.length }, "invalid reset-password payload");
-    return NextResponse.json({ error: "Dados inválidos" }, { status: 400 });
+  if (
+    typeof token !== "string" ||
+    !token ||
+    token.length > 128 ||
+    typeof newPassword !== "string" ||
+    newPassword.length < 6 ||
+    newPassword.length > 72
+  ) {
+    log.warn({ hasToken: typeof token === "string" && !!token }, "invalid reset-password payload");
+    return NextResponse.json({ error: "Dados inválidos (senha deve ter entre 6 e 72 caracteres)" }, { status: 400 });
   }
 
   const record = await prisma.passwordResetToken.findUnique({ where: { token } });

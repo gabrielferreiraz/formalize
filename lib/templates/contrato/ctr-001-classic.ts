@@ -1,7 +1,7 @@
 ﻿import crypto from "crypto";
 import { escapeHtml, formatData, valorPorExtenso } from "@/lib/templates/utils";
 import type { ArtistTemplateData, AssetResult } from "@/lib/templates/types";
-import { getTextosCategoria } from "@/lib/templates/contrato/artist-texts";
+import { clausulasDoContrato } from "@/lib/templates/contrato/clauses";
 import { contratanteSignatureHtml } from "@/lib/templates/contrato/signature";
 
 type ArtistData = ArtistTemplateData & Record<string, any>;
@@ -40,10 +40,6 @@ export async function buildCtr001(
   const valorTotalFormatado = valorTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
   const valorTotalExtenso = valorPorExtenso(valorTotal);
 
-  const transporteTexto = (d.transporte === "incluso" || !d.transporte)
-    ? "O deslocamento do artista e equipe já está incluso no valor do cachê, conforme combinado."
-    : `O deslocamento do artista e equipe será cobrado à parte no valor de <strong>${transporteFormatado}</strong>, conforme combinado.`;
-
   const nomeSlug = (d.contratanteNome || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
   const dataEventoBr = formatData(d.data);
   const hashContrato = crypto.createHash("sha256")
@@ -58,9 +54,6 @@ export async function buildCtr001(
   const foro = addr.cidade ? `${addr.cidade}-${addr.estado}` : "Campo Grande-MS";
   const cidadeEstadoContratante = d.cidade && d.uf ? `${d.cidade}/${d.uf}` : "";
   const cidadeEstadoEvento = d.cidadeEvento || foro;
-  const instruments = artist.instruments || "Bateria, Percussão, Guitarra, Baixo, Sanfona";
-  const textos = getTextosCategoria(artist.categoria);
-  const pessoasBanda = d.pessoasBanda || textos.pessoasDefault;
   const rgTexto = d.contratanteRg
     ? `${d.contratanteRg}${d.contratanteOrgao ? " " + d.contratanteOrgao : ""}`
     : "não informado";
@@ -94,7 +87,7 @@ export async function buildCtr001(
         @media print {
             @page { size: A4; margin: 0; }
             body { background-color: transparent; padding: 0; }
-            .sheet { width: 100%; height: 100vh; box-shadow: none; margin: 0; }
+            .sheet { width: 100%; min-height: 100vh; overflow: visible; box-shadow: none; margin: 0; }
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         }
 
@@ -207,80 +200,15 @@ export async function buildCtr001(
 
                 <div class="parties-info">
                     <p>Pelo presente instrumento, de um lado denominado <strong>CONTRATANTE</strong>, <strong>${escapeHtml(d.contratanteNome || "")}</strong>, CPF/CNPJ: <strong>${escapeHtml(d.contratanteCpfCnpj || "")}</strong>, RG: <strong>${escapeHtml(rgTexto)}</strong>, residente na Rua: <strong>${escapeHtml(d.logradouro || "")}</strong>, Nº <strong>${escapeHtml(d.numero || "")}</strong>, <strong>${escapeHtml(d.bairro || "")}</strong>, CEP: <strong>${escapeHtml(d.cep || "")}</strong>, <strong>${escapeHtml(cidadeEstadoContratante)}</strong>${d.contratanteTelefone ? `, Tel: <strong>${escapeHtml(d.contratanteTelefone)}</strong>` : ""}.</p>
-                    <p>De outro lado, <strong>"${escapeHtml(artist.name)}"</strong>, denominado <strong>CONTRATADO</strong>, empresa brasileira, CNPJ: <strong>${escapeHtml(artist.cnpj || "")}</strong>, com escritório na ${escapeHtml(enderecoArtista)}, têm entre si o seguinte:</p>
+                    <p>De outro lado, <strong>"${escapeHtml(artist.name)}"</strong>, denominado <strong>CONTRATADO</strong>, ${artist.cnpj ? `empresa brasileira, CNPJ: <strong>${escapeHtml(artist.cnpj)}</strong>, ` : ""}com escritório na ${escapeHtml(enderecoArtista)}, têm entre si o seguinte:</p>
                 </div>
 
-                <div class="clauses-grid">
-
-                    <!-- Coluna Esquerda -->
-                    <div>
-                        <div class="clause">
-                            <h4><span>01</span> DATA DO EVENTO</h4>
-                            <p>O CONTRATADO se obriga a prestar serviço de ${textos.tipoServico} em: <strong>${escapeHtml(dataEventoBr)}</strong>.</p>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>02</span> LOCAL E DURAÇÃO</h4>
-                            <p>Duração de <strong>${escapeHtml(horasFormatado)}hs de ${textos.tipoServico}</strong>${d.horario ? `, às <strong>${escapeHtml(d.horario)}h</strong>` : ""}, no local: <strong>${escapeHtml(d.local || "")}</strong>, <strong>${escapeHtml(cidadeEstadoEvento)}</strong>.</p>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>03</span> VALOR CONTRATADO</h4>
-                            <p>Valor de <strong>${escapeHtml(valorTotalFormatado)}</strong> (${escapeHtml(valorTotalExtenso)}).</p>
-                            <div class="info-box">
-                                <div style="display: flex; justify-content: space-between; color: #52525b; font-size: ${Math.round(8 * fs)}px; margin-bottom: 4px;"><span>COMPOSIÇÃO DO VALOR</span></div>
-                                <div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span>Cachê (${horasFormatado}h)</span> <span>${escapeHtml(valorCacheFormatado)}</span></div>
-                                ${backlineNumerico > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span>Backline</span> <span>${escapeHtml(backlineFormatado!)}</span></div>` : ""}
-                                ${transporteNumerico > 0 ? `<div style="display: flex; justify-content: space-between; margin-bottom: 4px;"><span>Transporte</span> <span>${escapeHtml(transporteFormatado!)}</span></div>` : ""}
-                                <div class="price-total"><span>TOTAL</span> <span>${escapeHtml(valorTotalFormatado)}</span></div>
-                            </div>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>04</span> ${textos.formatoTitulo}</h4>
-                            <p>${textos.formatoTexto(escapeHtml(instruments))}</p>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>10</span> RESPONSABILIDADES</h4>
-                            <p>Ficam sob responsabilidade do CONTRATANTE alvarás, taxas ECAD, diversões públicas e demais exigências legais para realização do evento.</p>
-                        </div>
-                    </div>
-
-                    <!-- Coluna Direita -->
-                    <div>
-                        <div class="clause">
-                            <h4><span>05</span> DESLOCAMENTO</h4>
-                            <p>${transporteTexto}</p>
-                            <p class="clause-obs">OBS. Água mineral e alimentação para <strong>${escapeHtml(String(pessoasBanda))}</strong> pessoas ficam por conta do CONTRATANTE.</p>
-                            <p class="clause-obs">OBS. ${textos.obsBacklineOuSom}</p>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>06</span> REPERTÓRIO</h4>
-                            <p>${textos.repertorioTexto}</p>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>07</span> RESCISÃO</h4>
-                            <p>Em caso de rescisão, a parte infratora indenizará a prejudicada:</p>
-                            <ul style="margin-left: 15px; margin-top: 4px;">
-                                <li>§ 1º — Multa de 10% do valor, rescisão por escrito até 15 dias antes do evento.</li>
-                                <li>§ 2º — Multa de 50% do valor, rescisão no dia do evento.</li>
-                            </ul>
-                        </div>
-
-                        <div class="clause">
-                            <h4><span>09</span> ${textos.interrupcaoTitulo}</h4>
-                            <p>${textos.interrupcaoTexto}</p>
-                        </div>
-                    </div>
-
-                    <!-- Cláusula Larga Embaixo -->
-                    <div class="clause clause-full">
-                        <h4><span>08</span> PAGAMENTO</h4>
-                        <p>O CONTRATANTE efetuará o pagamento da seguinte forma: <strong>${d.formaPagamento ? escapeHtml(d.formaPagamento) : "50% na assinatura e 50% uma semana antes do evento."}</strong></p>
-                        <div class="info-box flex-between">
+                <div class="clauses-grid" style="display: block; column-count: 2; column-gap: 22px;">
+                    ${clausulasDoContrato(artist, d).map((c, i) => `
+                    <div class="clause" style="break-inside: avoid; margin-bottom: 8px;">
+                        <h4><span>${String(i + 1).padStart(2, "0")}</span> ${c.titulo.toUpperCase()}</h4>
+                        <p>${c.html}</p>
+                        ${c.id === "pagamento" ? `<div class="info-box flex-between">
                             <div>
                                 <p style="color: #71717a; font-size: ${Math.round(8 * fs)}px; margin-bottom: 2px;">DADOS BANCÁRIOS</p>
                                 <p><strong>Titular:</strong> ${escapeHtml(bank.titular || artist.legalName || artist.name || "")}</p>
@@ -291,24 +219,8 @@ export async function buildCtr001(
                                 <p><strong>Conta:</strong> ${escapeHtml(bank.conta || "")}</p>
                                 <p><strong>Agência:</strong> ${escapeHtml(bank.agencia || "")}</p>
                             </div>
-                        </div>
-                    </div>
-
-                    <div class="clause clause-full">
-                        <h4><span>11</span> FORO</h4>
-                        <p>Fica eleito o foro da cidade de ${escapeHtml(foro)} para questões oriundas deste contrato.</p>
-                    </div>
-
-                    ${d.clausulasEspeciais ? `
-                    <div class="clause clause-full">
-                        <h4><span>12</span> CLÁUSULA ESPECIAL</h4>
-                        <p>${escapeHtml(d.clausulasEspeciais)}</p>
-                    </div>` : ""}
-                    ${d.observacoes ? `
-                    <div class="clause clause-full">
-                        <p style="color: #d97706; font-weight: 500; font-style: italic;"><strong>OBS:</strong> ${escapeHtml(d.observacoes)}</p>
-                    </div>` : ""}
-
+                        </div>` : ""}
+                    </div>`).join("")}
                 </div>
 
                 <!-- Assinaturas -->

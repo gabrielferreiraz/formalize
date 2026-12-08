@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, ReactNode } from "react";
 import { type OrcamentoValues, defaultOrcamentoValues } from "@/components/forms/FormOrcamento";
 import { type ContratoValues, defaultContratoValues } from "@/components/forms/FormContrato";
+import { normalizarCategoria } from "@/lib/templates/contrato/categoria";
 
 export type ArtistBootstrap = {
   name: string;
@@ -14,14 +15,13 @@ export type ArtistBootstrap = {
 };
 
 function categoriaToPreset(categoria?: string | null): NonNullable<ContratoValues["clausulasPreset"]> {
-  switch (categoria) {
-    case "banda":   return "banda";
-    case "solo":    return "solo";
-    case "dj":      return "dj";
-    case "dupla":   return "solo";
-    case "cantor":  return "solo";
-    case "coral":   return "banda";
-    default:        return "generico";
+  switch (normalizarCategoria(categoria)) {
+    case "banda":  return "banda";
+    case "dj":     return "dj";
+    case "solo":
+    case "cantor":
+    case "dupla":  return "solo";
+    default:       return "generico";
   }
 }
 

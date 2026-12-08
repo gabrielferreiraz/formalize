@@ -122,13 +122,13 @@ function extractGoogleFontUrl(css: string): string | null {
  *   3. v2 API + Android UA — newer fonts not in v1 index
  */
 async function fetchGoogleFont(key: string): Promise<Buffer | null> {
+  const spec = GOOGLE_FONT_SPECS[key];
+  if (!spec) return null;
+
   if (googleFontBytesCache.has(key)) return googleFontBytesCache.get(key)!;
 
   const disk = readDiskCache(key);
   if (disk) { googleFontBytesCache.set(key, disk); return disk; }
-
-  const spec = GOOGLE_FONT_SPECS[key];
-  if (!spec) return null;
 
   const v1Family = V1_FAMILY_ALIASES[spec.family] ?? spec.family;
   const v1Weight = spec.italic ? `${spec.weight}italic` : `${spec.weight}`;

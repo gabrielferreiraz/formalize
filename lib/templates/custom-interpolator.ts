@@ -1,6 +1,7 @@
 import { valorPorExtenso, escapeHtml } from "./utils";
 import type { ArtistTemplateData, AssetResult } from "./types";
 import { contratanteSignatureHtml } from "./contrato/signature";
+import { sanitizeHexColor, sanitizeImageMime } from "@/lib/security";
 
 function fmt(centavos: number) {
   return (centavos / 100).toLocaleString("pt-BR", {
@@ -19,7 +20,8 @@ function riderValue(raw: string | undefined, valRaw: string | undefined): string
 
 function logoTag(logo: AssetResult | null, alt: string, style = "max-height:60px;max-width:200px;"): string {
   if (!logo?.base64) return "";
-  return `<img src="data:${logo.mime};base64,${logo.base64}" alt="${alt}" style="${style}" />`;
+  const safeMime = sanitizeImageMime(logo.mime);
+  return `<img src="data:${safeMime};base64,${logo.base64}" alt="${escapeHtml(alt)}" style="${style}" />`;
 }
 
 export interface InterpolateContext {
@@ -47,7 +49,7 @@ export function interpolateTemplate(html: string, ctx: InterpolateContext): stri
 
   const vars: Record<string, string> = {
     // Artista
-    primaryColor: artist.primaryColor || "#e6b800",
+    primaryColor: sanitizeHexColor(artist.primaryColor, "#e6b800"),
     nomeArtista:  artist.name || "",
     logoImg:      logoTag(logo ?? null, artist.name || "Logo"),
     instrumento:  artist.instruments || "",

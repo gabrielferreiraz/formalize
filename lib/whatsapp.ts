@@ -41,6 +41,7 @@ export async function sendWhatsAppTextMessage({
         method: "POST",
         headers,
         body: JSON.stringify({ number, message }),
+        signal: AbortSignal.timeout(10_000),
       }
     );
 
@@ -70,7 +71,8 @@ export async function sendWhatsAppTextMessage({
  */
 export function formatWhatsAppNumber(phone: string): string {
   // Remove todos os caracteres não numéricos
-  let cleaned = phone.replace(/\D/g, "");
+  let cleaned = (phone || "").replace(/\D/g, "");
+  if (cleaned.length < 10) return cleaned;
 
   // Se começar com 0, remove
   if (cleaned.startsWith("0")) {

@@ -57,11 +57,25 @@ const REDACT_PATHS: string[] = [
   "req.headers.authorization",
   "req.headers.cookie",
 
-  // Financial PII
+  // Financial & contact PII
   "pixKey",
   "bankInfo",
+  "number",
+  "whatsapp",
+  "phone",
+  "email",
+  "cpf",
+  "cnpj",
+  "pdfUrl",
   "*.pixKey",
   "*.bankInfo",
+  "*.number",
+  "*.whatsapp",
+  "*.phone",
+  "*.email",
+  "*.cpf",
+  "*.cnpj",
+  "*.pdfUrl",
   "[*].pixKey",
 
   // Env secrets (defensive — should never be logged, but guard anyway)
@@ -69,6 +83,8 @@ const REDACT_PATHS: string[] = [
   "*.secret",
   "NEXTAUTH_SECRET",
   "DATABASE_URL",
+  "R2_SECRET_ACCESS_KEY",
+  "WHATSAPP_API_KEY",
 ];
 
 // ── Logger factory ────────────────────────────────────────────────────────────

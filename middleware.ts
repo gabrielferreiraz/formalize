@@ -9,9 +9,9 @@ export default withAuth(
     // Every request gets a unique trace ID for log correlation
     const requestId = crypto.randomUUID();
 
-    // ── /super-admin → apenas SUPER_ADMIN ────────────────────────────────────
+    // ── /super-admin → apenas SUPER_ADMIN ativo ──────────────────────────────
     if (url.pathname.startsWith("/super-admin")) {
-      if (!token) {
+      if (!token || token.active === false) {
         return NextResponse.redirect(new URL("/login", req.url));
       }
       if (token.role !== "SUPER_ADMIN") {
@@ -22,9 +22,9 @@ export default withAuth(
       return res;
     }
 
-    // ── /admin → apenas ARTIST_ADMIN com artistId válido ─────────────────────
+    // ── /admin → apenas ARTIST_ADMIN ativo com artistId válido ───────────────
     if (url.pathname.startsWith("/admin")) {
-      if (!token) {
+      if (!token || token.active === false) {
         const loginUrl = new URL("/login", req.url);
         loginUrl.searchParams.set("callbackUrl", url.pathname);
         return NextResponse.redirect(loginUrl);
@@ -35,7 +35,6 @@ export default withAuth(
 
       // Injeta headers para Server Components e rastreio de logs
       const requestHeaders = new Headers(req.headers);
-      requestHeaders.set("x-artist-id", token.artistId as string);
       // Ensure pathname is always set and clean
       requestHeaders.set("x-pathname", url.pathname || "/");
       requestHeaders.set("x-request-id", requestId);

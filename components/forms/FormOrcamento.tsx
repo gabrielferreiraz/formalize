@@ -640,7 +640,7 @@ export default function FormOrcamento({
                      </div>
                      <div className="text-[11.5px] text-gray-500 mt-0.5 leading-snug">{opt.sub}</div>
                      {isCustomOpt && active && (
-                       <input className="input-field mt-3 bg-stage-900 border-stage-500 text-sm py-2 px-3 w-full" placeholder="Ex: 30% sinal via PIX + saldo em dinheiro" value={values.formaPagamento.trim()} onChange={(e) => set("formaPagamento", e.target.value)} onClick={e=>e.stopPropagation()} />
+                       <input className="input-field mt-3 bg-stage-900 border-stage-500 text-sm py-2 px-3 w-full" placeholder="Ex: 30% sinal via PIX + saldo em dinheiro" value={values.formaPagamento === " " ? "" : values.formaPagamento} onChange={(e) => set("formaPagamento", e.target.value || " ")} onClick={e=>e.stopPropagation()} />
                      )}
                    </div>
                  </div>

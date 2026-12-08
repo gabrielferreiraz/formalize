@@ -1,7 +1,7 @@
 ﻿import crypto from "crypto";
 import { escapeHtml, formatData, valorPorExtenso } from "@/lib/templates/utils";
 import type { ArtistTemplateData, AssetResult } from "@/lib/templates/types";
-import { getTextosCategoria } from "@/lib/templates/contrato/artist-texts";
+import { clausulasDoContrato } from "@/lib/templates/contrato/clauses";
 import { contratanteSignatureHtml } from "@/lib/templates/contrato/signature";
 
 type ArtistData = ArtistTemplateData & Record<string, any>;
@@ -19,7 +19,7 @@ export async function buildCtr004(
   const bank = (artist.bankInfo as any) || {};
   const logoMime = logo?.mime || "image/png";
   const logoBase64 = logo?.base64 || "";
-  const fontScale = (artist.contratoFontScale || 100) / 52;
+  const fontScale = (artist.contratoFontScale || 100) / 100;
   const logoScale = Number(artist.contratoLogoScale) || 100;
   const logoH = Math.round(80 * logoScale / 100);
 
@@ -37,24 +37,17 @@ export async function buildCtr004(
     ? transporteN.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 })
     : null;
 
-  const transporteTexto = d.transporte === "incluso" || !d.transporte
-    ? "O deslocamento do artista e equipe já está incluso no valor do cachê, conforme combinado."
-    : `O deslocamento do artista e equipe será cobrado à parte no valor de <strong>${transporteFmt}</strong>, conforme combinado.`;
-
   const enderecoArtista = addr.rua
     ? `${addr.rua} Nº ${addr.numero || ""}, Bairro ${addr.bairro || ""}, ${addr.cidade || ""}/${addr.estado || ""}`
     : "—";
   const foro = addr.cidade ? `${addr.cidade}-${addr.estado}` : "Campo Grande-MS";
   const cidadeEstadoContratante = d.cidade && d.uf ? `${d.cidade}/${d.uf}` : "";
   const cidadeEstadoEvento = d.cidadeEvento || foro;
-  const instruments = artist.instruments || "Bateria, Percussão, Guitarra, Baixo, Sanfona";
-  const textos = getTextosCategoria(artist.categoria);
   const rgTexto = d.contratanteRg
     ? `${d.contratanteRg}${d.contratanteOrgao ? " " + d.contratanteOrgao : ""}`
     : "não informado";
   const horasNum = d.horas || 2;
   const horasFormatado = horasNum % 1 !== 0 ? `${Math.floor(horasNum)}:30` : `${horasNum}:00`;
-  const pessoasBanda = d.pessoasBanda || textos.pessoasDefault;
   const dataEventoBr = formatData(d.data);
   const dataAssinaturaBr = d.dataAssinatura ? formatData(d.dataAssinatura) : dataEventoBr;
   const dataAssinatura = new Date().toLocaleString("pt-BR", { timeZone: "America/Campo_Grande" });
@@ -252,73 +245,19 @@ export async function buildCtr004(
       </div>
       <div class="intro">
         De outro lado, <strong>"${escapeHtml(artist.name)}"</strong>, denominado <strong>CONTRATADO</strong>,
-        <em>empresa brasileira, CNPJ: ${escapeHtml(artist.cnpj || "")}, com escritório na ${escapeHtml(enderecoArtista)}</em>,
+        <em>${artist.cnpj ? `empresa brasileira, CNPJ: <strong>${escapeHtml(artist.cnpj)}</strong>, ` : ""}com escritório na ${escapeHtml(enderecoArtista)}</em>,
         têm entre si o seguinte:
       </div>
 
-      ${sec("01", "Data do Evento")}
-      <div class="sec-body">O CONTRATADO se obriga a prestar serviço de ${textos.tipoServico} em: <strong>${escapeHtml(dataEventoBr)}</strong>.</div>
-
-      ${sec("02", "Local e Duração")}
-      <div class="sec-body">Duração de <strong>${escapeHtml(horasFormatado)}hs de ${textos.tipoServico}</strong>${d.horario ? `, às <strong>${escapeHtml(d.horario)}h</strong>` : ""}, no local: <strong>${escapeHtml(d.local || "")}</strong>, <strong>${escapeHtml(cidadeEstadoEvento)}</strong>.</div>
-
-      ${sec("03", "Valor Contratado")}
-      <div class="sec-body">Valor de <strong>${escapeHtml(totalFmt)} (${escapeHtml(totalExt)})</strong>${backlineN > 0 ? `, sendo <strong>${escapeHtml(cacheFmt)}</strong> de cachê e <strong>${escapeHtml(backlineFmt!)}</strong> de backline` : ""}.</div>
-
-      <div class="financial-box">
-        <div class="financial-title">Composição do Valor</div>
-        <div class="financial-row"><span class="financial-key">Cachê (${horasNum}h)</span><span class="financial-val">${cacheFmt}</span></div>
-        ${backlineN > 0 ? `<div class="financial-row"><span class="financial-key">Backline</span><span class="financial-val">${backlineFmt}</span></div>` : ""}
-        ${transporteN > 0 ? `<div class="financial-row"><span class="financial-key">Transporte</span><span class="financial-val">${transporteFmt}</span></div>` : ""}
-        <div class="financial-total-row">
-          <span class="financial-total-key">Total</span>
-          <span class="financial-total-val">${totalFmt}</span>
-        </div>
-      </div>
-
-      ${sec("04", textos.formatoTitulo)}
-      <div class="sec-body">${textos.formatoTexto(escapeHtml(instruments))}</div>
-
-      ${sec("05", "Deslocamento")}
-      <div class="sec-body">${transporteTexto}</div>
-
-      ${backlineN > 0 ? `${sec("", "Backline")}<div class="sec-body">Backline no valor de <strong>${escapeHtml(backlineFmt!)}</strong> ficará por conta do CONTRATANTE.</div>` : ""}
-
-      <div class="obs"><strong>OBS.</strong> Água mineral e alimentação para <strong>${pessoasBanda}</strong> pessoas ficam por conta do CONTRATANTE.</div>
-      <div class="obs"><strong>OBS.</strong> ${textos.obsBacklineOuSom}</div>
-
-      ${sec("06", "Repertório")}
-      <div class="sec-body">${textos.repertorioTexto}</div>
-
-      ${sec("07", "Rescisão")}
-      <div class="sec-body">Em caso de rescisão, a parte infratora indenizará a prejudicada:</div>
-      <div class="paragrafo">§ 1º — Multa de 10% do valor, rescisão por escrito até 15 dias antes do evento.</div>
-      <div class="paragrafo">§ 2º — Multa de 50% do valor, rescisão no dia do evento.</div>
-
-      ${sec("08", "Pagamento")}
-      <div class="sec-body">${d.formaPagamento
-        ? `O CONTRATANTE efetuará o pagamento da seguinte forma: <strong>${escapeHtml(d.formaPagamento)}</strong>.`
-        : "O CONTRATANTE efetuará o pagamento de 30% na assinatura do contrato e o restante até a semana que antecede o evento."
-      }</div>
-
-      <div class="banco-box">
+      ${clausulasDoContrato(artist, d).map((c, i) => `
+      ${sec(String(i + 1).padStart(2, "0"), c.titulo)}
+      <div class="sec-body">${c.html}</div>
+      ${c.id === "pagamento" ? `<div class="banco-box">
         <div class="banco-title">Dados Bancários</div>
         <div class="banco-linha"><strong>Titular:</strong> ${escapeHtml(bank.titular || artist.legalName || artist.name || "")}</div>
         <div class="banco-linha"><strong>PIX:</strong> ${escapeHtml(bank.pix || artist.pixKey || "")}</div>
         <div class="banco-linha"><strong>Banco:</strong> ${escapeHtml(bank.banco || "")} &nbsp; <strong>Conta:</strong> ${escapeHtml(bank.conta || "")} &nbsp; <strong>Agência:</strong> ${escapeHtml(bank.agencia || "")}</div>
-      </div>
-
-      ${sec("09", textos.interrupcaoTitulo)}
-      <div class="sec-body">${textos.interrupcaoTexto}</div>
-
-      ${sec("10", "Responsabilidades")}
-      <div class="sec-body">Ficam sob responsabilidade do CONTRATANTE alvarás, taxas ECAD, diversões públicas e demais exigências legais para realização do evento.</div>
-
-      ${sec("11", "Foro")}
-      <div class="sec-body">Fica eleito o foro da cidade de ${escapeHtml(foro)} para questões oriundas deste contrato.</div>
-
-      ${d.clausulasEspeciais ? `${sec("12", "Cláusula Especial")}<div class="sec-body">${escapeHtml(d.clausulasEspeciais)}</div>` : ""}
-      ${d.observacoes ? `<div class="obs"><strong>OBS.</strong> ${escapeHtml(d.observacoes)}</div>` : ""}
+      </div>` : ""}`).join("")}
 
       <div class="assinaturas">
         <div class="local-data">${escapeHtml(foro)}, ${escapeHtml(dataAssinaturaBr)}</div>

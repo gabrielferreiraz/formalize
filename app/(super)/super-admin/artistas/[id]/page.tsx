@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, use } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useCallback } from "react";
+import { useRouter, useParams } from "next/navigation";
 import { formatarTelefone } from "@/utils/form";
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ function TabDados({ artist, onSaved }: { artist: Artist; onSaved: () => void }) 
     finally { setSaving(false); }
   }
 
-  function F({ label, k, type = "text", placeholder = "" }: { label: string; k: keyof typeof form; type?: string; placeholder?: string }) {
+  function field({ label, k, type = "text", placeholder = "" }: { label: string; k: keyof typeof form; type?: string; placeholder?: string }) {
     return (
       <div>
         <label className="label">{label}</label>
@@ -82,15 +82,15 @@ function TabDados({ artist, onSaved }: { artist: Artist; onSaved: () => void }) 
       <section className="card space-y-4">
         <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Identidade</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <F label="Nome" k="name" />
+          {field({ label: "Nome", k: "name" })}
           <div>
             <label className="label">Status</label>
             <select className="input-field" value={form.status} onChange={(e) => set("status", e.target.value)}>
               {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </div>
-          <F label="Logo URL" k="logoUrl" />
-          <F label="Background URL" k="backgroundUrl" />
+          {field({ label: "Logo URL", k: "logoUrl" })}
+          {field({ label: "Background URL", k: "backgroundUrl" })}
           <div>
             <label className="label">Cor primária</label>
             <div className="flex gap-3">
@@ -120,23 +120,23 @@ function TabDados({ artist, onSaved }: { artist: Artist; onSaved: () => void }) 
             <input className="input-field" value={form.whatsapp}
               onChange={(e) => set("whatsapp", formatarTelefone(e.target.value))} placeholder="(00) 00000-0000" />
           </div>
-          <F label="E-mail" k="email" type="email" />
-          <F label="Website" k="website" />
-          <F label="Instagram" k="instagram" />
-          <F label="Spotify" k="spotify" />
-          <F label="X (Twitter)" k="x" />
-          <F label="YouTube" k="youtube" />
+          {field({ label: "E-mail", k: "email", type: "email" })}
+          {field({ label: "Website", k: "website" })}
+          {field({ label: "Instagram", k: "instagram" })}
+          {field({ label: "Spotify", k: "spotify" })}
+          {field({ label: "X (Twitter)", k: "x" })}
+          {field({ label: "YouTube", k: "youtube" })}
         </div>
       </section>
 
       <section className="card space-y-4">
         <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider">Dados Jurídicos</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <F label="Nome legal" k="legalName" />
-          <F label="CNPJ" k="cnpj" />
-          <F label="Chave Pix" k="pixKey" />
+          {field({ label: "Nome legal", k: "legalName" })}
+          {field({ label: "CNPJ", k: "cnpj" })}
+          {field({ label: "Chave Pix", k: "pixKey" })}
           <div className="sm:col-span-2">
-            <F label="Instrumentos" k="instruments" placeholder="Bateria, Guitarra, Baixo..." />
+            {field({ label: "Instrumentos", k: "instruments", placeholder: "Bateria, Guitarra, Baixo..." })}
           </div>
         </div>
       </section>
@@ -610,8 +610,8 @@ function TabDocumentos({ artistId }: { artistId: string }) {
 
 const TABS = ["Dados", "Usuários", "Documentos"] as const;
 
-export default function ArtistDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+export default function ArtistDetailPage() {
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [artist, setArtist] = useState<Artist | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Dados");

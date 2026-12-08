@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -8,12 +9,13 @@ import { buildTemplate } from "@/lib/templates";
 import { fetchWithCache } from "@/lib/cache";
 import { requestLogger, getRequestId } from "@/lib/logger";
 import { applyFieldsToBasePdf, buildOverlayVars, type FieldPlacement } from "@/lib/pdf-overlay";
+import { isAllowedAssetUrl, stripReservedDocumentKeys } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   const requestId = getRequestId(req);
   const session = await getServerSession(authOptions);
 
-  if (!session?.user.artistId) {
+  if (!session?.user.artistId || session.user.active === false) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -104,8 +106,18 @@ export async function POST(req: NextRequest) {
     // Busca assets em paralelo (logo + background)
     log.debug({ hasLogo: !!artist.logoUrl }, "fetching assets");
     const [logoResult, backgroundResult] = await Promise.all([
-      artist.logoUrl ? fetchWithCache(artist.logoUrl) : Promise.resolve(null),
-      artist.backgroundUrl ? fetchWithCache(artist.backgroundUrl) : Promise.resolve(null),
+      artist.logoUrl
+        ? fetchWithCache(artist.logoUrl).catch((err) => {
+            log.warn({ err, asset: "logoUrl" }, "asset unavailable — generating without it");
+            return null;
+          })
+        : Promise.resolve(null),
+      artist.backgroundUrl
+        ? fetchWithCache(artist.backgroundUrl).catch((err) => {
+            log.warn({ err, asset: "backgroundUrl" }, "asset unavailable — generating without it");
+            return null;
+          })
+        : Promise.resolve(null),
     ]);
 
     const preloaded = {
@@ -123,15 +135,21 @@ export async function POST(req: NextRequest) {
 
     // O template visual escolhido (artist.contratoTemplate) manda no design
     // do PDF — ver comentário em lib/templates/index.ts#buildTemplate.
-    const buildData = documentData;
+    const buildData = stripReservedDocumentKeys(documentData);
 
     let pdfBuffer: Buffer;
 
     if (pdfMapping) {
       // ── Overlay flow: stamp text onto artist's custom PDF ──
       log.info("using custom PDF template mapping (overlay flow)");
+      if (!isAllowedAssetUrl(pdfMapping.pdfUrl)) {
+        throw new Error("URL do PDF base não permitida");
+      }
       const vars = buildOverlayVars(artistWithOverride as any, buildData as Record<string, any>);
-      const baseRes = await fetch(pdfMapping.pdfUrl);
+      const baseRes = await fetch(pdfMapping.pdfUrl, {
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
       if (!baseRes.ok) throw new Error("Falha ao baixar PDF base do template");
       const baseBuffer = Buffer.from(await baseRes.arrayBuffer());
       const overlaid = await applyFieldsToBasePdf(
@@ -177,8 +195,9 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
-    // Step 2: Key uses document ID — collision-free regardless of content.
-    const key = `documents/${artistId}/${docRecord.id}.pdf`;
+    // Step 2: Key uses document ID + high-entropy random suffix — non-enumerable & collision-free.
+    const randSuffix = crypto.randomBytes(12).toString("hex");
+    const key = `documents/${artistId}/${docRecord.id}-${randSuffix}.pdf`;
     const pdfUrl = getPublicUrl(key);
 
     log.debug({ key, docType, docId: docRecord.id }, "uploading PDF to R2");
@@ -194,11 +213,18 @@ export async function POST(req: NextRequest) {
       throw err;
     }
 
-    // Step 4: Persist the confirmed pdfUrl into the record.
-    await prisma.document.update({
-      where: { id: docRecord.id },
-      data: { pdfUrl },
-    });
+    // Step 4: Persist the confirmed pdfUrl into the record. Roll back R2 on failure.
+    try {
+      await prisma.document.update({
+        where: { id: docRecord.id },
+        data: { pdfUrl },
+      });
+    } catch (err) {
+      await deleteFromR2(key).catch((r2Err) =>
+        log.error({ r2Err, key }, "failed to rollback R2 object after DB update failure")
+      );
+      throw err;
+    }
 
     const document = docRecord;
 
@@ -245,7 +271,6 @@ export async function POST(req: NextRequest) {
       template,
       durationMs: Date.now() - t0,
     }, "pdf generation failed");
-    const message = err instanceof Error ? err.message : "Erro interno";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Erro ao gerar documento PDF" }, { status: 500 });
   }
 }

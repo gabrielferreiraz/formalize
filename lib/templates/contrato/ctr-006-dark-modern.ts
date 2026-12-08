@@ -1,7 +1,7 @@
 ﻿import crypto from "crypto";
 import { escapeHtml, formatData, valorPorExtenso } from "@/lib/templates/utils";
 import type { ArtistTemplateData, AssetResult } from "@/lib/templates/types";
-import { getTextosCategoria } from "@/lib/templates/contrato/artist-texts";
+import { clausulasDoContrato } from "@/lib/templates/contrato/clauses";
 import { contratanteSignatureHtml } from "@/lib/templates/contrato/signature";
 
 type ArtistData = ArtistTemplateData & Record<string, any>;
@@ -39,24 +39,17 @@ export async function buildCtr006(
     ? transporteN.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 })
     : null;
 
-  const transporteTexto = d.transporte === "incluso" || !d.transporte
-    ? "O deslocamento do artista e equipe já está incluso no valor do cachê, conforme combinado."
-    : `O deslocamento do artista e equipe será cobrado à parte no valor de <strong>${transporteFmt}</strong>, conforme combinado.`;
-
   const enderecoArtista = addr.rua
     ? `${addr.rua} Nº ${addr.numero || ""}, Bairro ${addr.bairro || ""}, ${addr.cidade || ""}/${addr.estado || ""}`
     : "—";
   const foro = addr.cidade ? `${addr.cidade}-${addr.estado}` : "Campo Grande-MS";
   const cidadeEstadoContratante = d.cidade && d.uf ? `${d.cidade}/${d.uf}` : "";
   const cidadeEstadoEvento = d.cidadeEvento || foro;
-  const instruments = artist.instruments || "Bateria, Percussão, Guitarra, Baixo, Sanfona";
   const rgTexto = d.contratanteRg
     ? `${d.contratanteRg}${d.contratanteOrgao ? " " + d.contratanteOrgao : ""}`
     : "não informado";
   const horasNum = d.horas || 2;
   const horasFormatado = horasNum % 1 !== 0 ? `${Math.floor(horasNum)}:30` : `${horasNum}:00`;
-  const textos = getTextosCategoria(artist.categoria);
-  const pessoasBanda = d.pessoasBanda || textos.pessoasDefault;
   const dataEventoBr = formatData(d.data);
   const dataAssinaturaBr = d.dataAssinatura ? formatData(d.dataAssinatura) : dataEventoBr;
   const dataAssinatura = new Date().toLocaleString("pt-BR", { timeZone: "America/Campo_Grande" });
@@ -75,35 +68,6 @@ export async function buildCtr006(
     <div class="clause-item">
       <div class="clause-title"><span class="neon-number">${n}</span> ${titulo}</div>
       <p>${corpo}</p>
-    </div>`;
-  };
-
-  const clWithList = (titulo: string, corpo: string, lista: string[]) => {
-    clausulaNum++;
-    const n = String(clausulaNum).padStart(2, "0");
-    return `
-    <div class="clause-item">
-      <div class="clause-title"><span class="neon-number">${n}</span> ${titulo}</div>
-      <p>${corpo}</p>
-      <ul>${lista.map(item => `<li>${item}</li>`).join("")}</ul>
-    </div>`;
-  };
-
-  const clDual = (titulo1: string, corpo1: string, titulo2: string, corpo2: string) => {
-    clausulaNum++;
-    const n1 = String(clausulaNum).padStart(2, "0");
-    clausulaNum++;
-    const n2 = String(clausulaNum).padStart(2, "0");
-    return `
-    <div class="clause-item" style="display: flex; gap: 15px;">
-      <div>
-        <div class="clause-title"><span class="neon-number">${n1}</span> ${titulo1}</div>
-        <p>${corpo1}</p>
-      </div>
-      <div>
-        <div class="clause-title"><span class="neon-number">${n2}</span> ${titulo2}</div>
-        <p>${corpo2}</p>
-      </div>
     </div>`;
   };
 
@@ -136,7 +100,7 @@ export async function buildCtr006(
         @media print {
             @page { size: A4; margin: 0; }
             body { background-color: transparent; padding: 0; }
-            .sheet { width: 100%; height: 100vh; box-shadow: none; margin: 0; }
+            .sheet { width: 100%; min-height: 100vh; overflow: visible; box-shadow: none; margin: 0; }
             * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         }
 
@@ -281,58 +245,18 @@ export async function buildCtr006(
                     Nº <strong>${escapeHtml(d.numero || "")}</strong>, <strong>${escapeHtml(d.bairro || "")}</strong>,
                     CEP: <strong>${escapeHtml(d.cep || "")}</strong>, <strong>${escapeHtml(cidadeEstadoContratante)}</strong>${d.contratanteTelefone ? `, Tel: <strong>${escapeHtml(d.contratanteTelefone)}</strong>` : ""}.
                     De outro lado, <strong>"${escapeHtml(artist.name)}"</strong>, denominado <strong>CONTRATADO</strong>,
-                    empresa brasileira, CNPJ: <strong>${escapeHtml(artist.cnpj || "")}</strong>,
+                    ${artist.cnpj ? `empresa brasileira, CNPJ: <strong>${escapeHtml(artist.cnpj)}</strong>, ` : ""}
                     com escritório na ${escapeHtml(enderecoArtista)}.
                     Têm entre si o seguinte:
                 </div>
 
                 <div class="clauses-grid">
-                    ${cl("DATA DO EVENTO", `O CONTRATADO se obriga a prestar serviço de ${textos.tipoServico} em: <strong>${escapeHtml(dataEventoBr)}</strong>.`)}
-
-                    ${cl("LOCAL E DURAÇÃO", `Duração de <strong>${escapeHtml(horasFormatado)}hs de ${textos.tipoServico}</strong>${d.horario ? `, às <strong>${escapeHtml(d.horario)}h</strong>` : ""}, no local: <strong>${escapeHtml(d.local || "")}</strong>, <strong>${escapeHtml(cidadeEstadoEvento)}</strong>.`)}
-
-                    ${cl("VALOR CONTRATADO", `Valor de <strong>${escapeHtml(totalFmt)}</strong> (${escapeHtml(totalExt)}).${backlineN > 0 ? ` Sendo <strong>${escapeHtml(cacheFmt)}</strong> de cachê e <strong>${escapeHtml(backlineFmt!)}</strong> de backline.` : ""}`)}
-                    <div class="cyber-box">
-                        <div style="display: flex; justify-content: space-between;">
-                            <span>COMPOSIÇÃO: Cachê (${horasFormatado}h)</span>
-                            <span>TOTAL: ${escapeHtml(totalFmt)}</span>
-                        </div>
-                    </div>
-
-                    ${cl(textos.formatoTitulo, textos.formatoTexto(escapeHtml(instruments)))}
-
-                    ${clWithList("DESLOCAMENTO", transporteTexto, [
-                        `OBS: Água mineral e alimentação para <strong>${pessoasBanda}</strong> pessoas ficam por conta do CONTRATANTE.`,
-                        `OBS: ${textos.obsBacklineOuSom}`
-                    ])}
-
-                    ${cl("REPERTÓRIO", textos.repertorioTexto)}
-
-                    ${cl("RESCISÃO", `Em caso de rescisão, a parte infratora indenizará a prejudicada:`)}
-                    <div class="clause-item" style="margin-top: -8px;">
-                        <ul>
-                            <li>§ 1º — Multa de 10% do valor, rescisão por escrito até 15 dias antes do evento.</li>
-                            <li>§ 2º — Multa de 50% do valor, rescisão no dia do evento.</li>
-                        </ul>
-                    </div>
-
-                    ${cl("PAGAMENTO", d.formaPagamento
-                        ? `O CONTRATANTE efetuará o pagamento da seguinte forma: <strong>${escapeHtml(d.formaPagamento)}</strong>.`
-                        : "O CONTRATANTE efetuará o pagamento de <strong>50% na assinatura e 50% uma semana antes do evento.</strong>"
-                    )}
-                    <div class="cyber-box">
+                    ${clausulasDoContrato(artist, d).map((c) => cl(c.titulo.toUpperCase(), c.html) + (c.id === "pagamento" ? `<div class="cyber-box">
                         DADOS BANCÁRIOS (PIX)<br>
                         Titular: ${escapeHtml(bank.titular || artist.legalName || artist.name || "")}<br>
                         PIX/CNPJ: ${escapeHtml(bank.pix || artist.pixKey || artist.cnpj || "")}<br>
                         Banco: ${escapeHtml(bank.banco || "")} | Conta: ${escapeHtml(bank.conta || "")} | Agência: ${escapeHtml(bank.agencia || "")}
-                    </div>
-
-                    ${cl(textos.interrupcaoTitulo, textos.interrupcaoTexto)}
-
-                    ${clDual("RESPONSABILIDADES", "Ficam sob responsabilidade do CONTRATANTE alvarás, taxas ECAD, e exigências legais.", "FORO", `Fica eleito o foro da cidade de ${escapeHtml(foro)} para questões deste contrato.`)}
-
-                    ${d.clausulasEspeciais ? cl("CLÁUSULA ESPECIAL", escapeHtml(d.clausulasEspeciais)) : ""}
-                    ${d.observacoes ? `<div class="clause-item"><p style="color: #9ca3af;"><strong>OBS:</strong> ${escapeHtml(d.observacoes)}</p></div>` : ""}
+                    </div>` : "")).join("")}
                 </div>
             </div>
 

@@ -88,13 +88,14 @@ export function getPublicUrl(key: string): string {
  * Reverse of getPublicUrl.
  */
 export function getKeyFromUrl(url: string): string {
+  const cleanUrl = url.split(/[?#]/)[0];
   if (R2_PUBLIC_URL) {
     const base = R2_PUBLIC_URL.endsWith("/") ? R2_PUBLIC_URL : `${R2_PUBLIC_URL}/`;
-    if (url.startsWith(base)) return url.slice(base.length);
+    if (cleanUrl.startsWith(base)) return cleanUrl.slice(base.length);
   }
   // Fallback: extract everything after /{bucketName}/
   const marker = `/${R2_BUCKET_NAME}/`;
-  const idx = url.indexOf(marker);
-  if (idx !== -1) return url.slice(idx + marker.length);
-  return url;
+  const idx = cleanUrl.indexOf(marker);
+  if (idx !== -1) return cleanUrl.slice(idx + marker.length);
+  return cleanUrl;
 }

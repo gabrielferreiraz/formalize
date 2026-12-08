@@ -120,8 +120,8 @@ function formatMonthLabel(date: Date) {
 function formatMoneyFromCache(raw: unknown): string {
   if (typeof raw !== "string" && typeof raw !== "number") return "—";
   const value = Number(raw);
-  if (!Number.isFinite(value)) return "—";
-  const reais = value > 1000 ? value / 100 : value;
+  if (!Number.isFinite(value) || value <= 0) return "—";
+  const reais = value / 100;
   return reais.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
@@ -192,7 +192,11 @@ function buildGCalLink(doc: Doc): string {
   return url;
 }
 
-const fetcher = (url: string) => fetch(url).then(r => r.json());
+const fetcher = async (url: string) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+};
 
 export default function DocumentosPage() {
   const router = useRouter();
@@ -223,7 +227,7 @@ export default function DocumentosPage() {
   }, [selectedDoc, dayModal, pendingDelete]);
 
   // reset page when filter changes
-  useMemo(() => {
+  useEffect(() => {
     setPage(1);
   }, [filter, view]);
 

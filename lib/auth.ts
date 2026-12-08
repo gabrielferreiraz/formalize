@@ -5,6 +5,7 @@ import { compare, hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { BCRYPT_COST, getBcryptCost } from "@/lib/password";
+import { findUserByEmail, normalizeEmail } from "@/lib/user-email";
 
 // Rate limiting — simple in-memory store (replace with Redis when scaling horizontally)
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -62,16 +63,14 @@ export const authOptions: NextAuthOptions = {
         const fwd = (req as any)?.headers?.["x-forwarded-for"];
         const ip = (typeof fwd === "string" ? fwd.split(",")[0]?.trim() : null) ?? "unknown";
         const ipKey = `ip:${ip}`;
-        const emailKey = `email:${credentials.email}`;
+        const emailKey = `email:${normalizeEmail(credentials.email)}`;
 
         if (!checkRateLimit(ipKey) || !checkRateLimit(emailKey)) {
           logger.warn({ ip, action: "auth.login" }, "login rate limit exceeded");
           throw new Error("Muitas tentativas. Tente novamente em 15 minutos.");
         }
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
-        });
+        const user = await findUserByEmail(credentials.email);
 
         if (!user) {
           logger.info({ ip, action: "auth.login" }, "login failed — user not found");
@@ -131,15 +130,20 @@ export const authOptions: NextAuthOptions = {
     async signIn({ account, profile }) {
       if (account?.provider === "google") {
         const email = profile?.email;
-        if (!email) return false;
+        const emailVerified = (profile as { email_verified?: boolean } | undefined)?.email_verified;
+        if (!email || emailVerified === false) return false;
 
-        const dbUser = await prisma.user.findUnique({
-          where: { email },
-          include: { artist: { select: { status: true } } },
-        });
+        const dbUser = await findUserByEmail(email);
 
         if (!dbUser) return "/login?error=not_registered";
-        if (dbUser.artist && dbUser.artist.status !== "ACTIVE") return "/login?error=suspended";
+        if (!dbUser.active) return "/login?error=suspended";
+        if (dbUser.artistId) {
+          const artist = await prisma.artist.findUnique({
+            where: { id: dbUser.artistId },
+            select: { status: true },
+          });
+          if (artist?.status !== "ACTIVE") return "/login?error=suspended";
+        }
 
         return true;
       }
@@ -164,9 +168,7 @@ export const authOptions: NextAuthOptions = {
 
       // Login via Google — busca o usuário no banco pelo email
       if (account?.provider === "google" && token.email) {
-        const dbUser = await prisma.user.findUnique({
-          where: { email: token.email },
-        });
+        const dbUser = await findUserByEmail(token.email);
         logger.debug(
           { found: !!dbUser, userId: dbUser?.id, role: dbUser?.role, action: "auth.jwt" },
           "jwt: google login — db lookup"
@@ -175,6 +177,7 @@ export const authOptions: NextAuthOptions = {
           token.id = dbUser.id;
           token.role = dbUser.role;
           token.artistId = dbUser.artistId ?? null;
+          token.forcePasswordChange = dbUser.forcePasswordChange;
           token.active = true;
           token.validatedAt = Date.now();
         }
@@ -185,7 +188,7 @@ export const authOptions: NextAuthOptions = {
       // jwt callback tem write access ao token; session callback não.
       const validatedAt = token.validatedAt ?? 0;
       const tokenAgeMs = Date.now() - validatedAt;
-      if (token.id && tokenAgeMs > 30 * 60 * 1000) {
+      if (token.id && tokenAgeMs > 5 * 60 * 1000) {
         logger.debug(
           { tokenAgeMs, action: "auth.jwt" },
           "jwt: token renewal — re-validating with DB"
@@ -193,15 +196,17 @@ export const authOptions: NextAuthOptions = {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id as string },
-            select: { active: true },
+            select: { active: true, forcePasswordChange: true },
           });
           if (!dbUser || !dbUser.active) {
             logger.warn({ dbFound: !!dbUser, dbActive: dbUser?.active, action: "auth.jwt" }, "jwt: renewal — user inactive/not found, revoking token");
             token.active = false;
             token.artistId = null;
+            if (token.role === "SUPER_ADMIN") token.role = "";
             token.validatedAt = Date.now();
             return token;
           }
+          token.forcePasswordChange = dbUser.forcePasswordChange;
           if (token.artistId) {
             const artist = await prisma.artist.findUnique({
               where: { id: token.artistId as string },

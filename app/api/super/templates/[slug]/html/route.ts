@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { ORCAMENTO_TEMPLATES, CONTRATO_TEMPLATES } from "@/lib/templates/registry";
 import { buildTemplate } from "@/lib/templates";
+import { PREVIEW_HTML_CSP } from "@/lib/security";
 
 const ALL_TEMPLATES = [...ORCAMENTO_TEMPLATES, ...CONTRATO_TEMPLATES];
 
@@ -85,6 +86,9 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   );
 
   return new NextResponse(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8" },
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": PREVIEW_HTML_CSP,
+    },
   });
 }

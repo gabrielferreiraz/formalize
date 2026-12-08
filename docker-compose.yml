@@ -29,6 +29,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: development
     container_name: formalize_app
     restart: unless-stopped
     ports:

@@ -6,22 +6,27 @@ import { prisma } from "@/lib/prisma";
 const PAGE_SIZE = 20;
 
 function nextBillingDate(planStartDate: Date, cycleMonths: number): Date {
+  const safeCycle = Number.isFinite(cycleMonths) && cycleMonths >= 1 ? Math.floor(cycleMonths) : 1;
   const now = new Date();
   const next = new Date(planStartDate);
-  while (next <= now) {
-    next.setMonth(next.getMonth() + cycleMonths);
+  if (Number.isNaN(next.getTime())) return now;
+  let guard = 0;
+  while (next <= now && guard < 1200) {
+    next.setMonth(next.getMonth() + safeCycle);
+    guard++;
   }
   return next;
 }
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (session?.user.role !== "SUPER_ADMIN") {
+  if (session?.user.role !== "SUPER_ADMIN" || session.user.active === false) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);
-  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const parsedPage = parseInt(searchParams.get("page") ?? "1", 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const skip = (page - 1) * PAGE_SIZE;
 
   // Run all independent queries in parallel.
@@ -63,10 +68,10 @@ export async function GET(req: NextRequest) {
   const pagedIds = pagedArtists.map((a) => a.id);
   const pagedDocCounts = pagedIds.length
     ? await prisma.document.groupBy({
-        by: ["artistId", "type"],
-        _count: true,
-        where: { artistId: { in: pagedIds } },
-      })
+      by: ["artistId", "type"],
+      _count: true,
+      where: { artistId: { in: pagedIds } },
+    })
     : [];
 
   // Build per-artist count map for the current page.

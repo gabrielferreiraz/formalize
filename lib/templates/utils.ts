@@ -42,9 +42,11 @@ export function valorPorExtenso(valor: number): string {
 }
 
 export function formatData(iso: string): string {
-  if (!iso) return "—";
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
+  if (!iso || typeof iso !== "string") return "—";
+  const parts = iso.split("-");
+  if (parts.length !== 3) return escapeHtml(iso);
+  const [y, m, d] = parts;
+  return escapeHtml(`${d}/${m}/${y}`);
 }
 
 export function escapeHtml(str: string): string {
@@ -52,7 +54,8 @@ export function escapeHtml(str: string): string {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function formatMoeda(centavos: string | number): string {

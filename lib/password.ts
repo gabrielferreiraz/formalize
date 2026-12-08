@@ -1,3 +1,5 @@
+import crypto from "crypto";
+
 /**
  * bcrypt work factor for new/rotated passwords.
  *
@@ -18,4 +20,9 @@ export const BCRYPT_COST = 10;
 export function getBcryptCost(hash: string): number | null {
   const match = /^\$2[aby]?\$(\d{2})\$/.exec(hash);
   return match ? parseInt(match[1], 10) : null;
+}
+
+/** Cryptographically secure 256-bit URL-safe token for password resets. */
+export function generateResetToken(): string {
+  return crypto.randomBytes(32).toString("base64url");
 }

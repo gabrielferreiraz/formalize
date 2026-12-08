@@ -49,7 +49,17 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const data: Record<string, unknown> = {};
   for (const key of allowed) {
-    if (key in body) data[key] = body[key];
+    if (key in body) {
+      if (key === "billingCycleMonths") {
+        const n = Number(body[key]);
+        if (!Number.isInteger(n) || n < 1 || n > 60) {
+          return NextResponse.json({ error: "billingCycleMonths deve ser um inteiro entre 1 e 60" }, { status: 400 });
+        }
+        data[key] = n;
+      } else {
+        data[key] = body[key];
+      }
+    }
   }
 
   if (Object.keys(data).length === 0) {
@@ -66,8 +76,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       },
     });
     return NextResponse.json(artist);
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Erro";
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Erro ao atualizar artista" }, { status: 500 });
   }
 }

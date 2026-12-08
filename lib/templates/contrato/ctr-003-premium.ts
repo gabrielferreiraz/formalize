@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { escapeHtml, formatData, valorPorExtenso } from "@/lib/templates/utils";
 import type { ArtistTemplateData, AssetResult } from "@/lib/templates/types";
-import { getTextosCategoria } from "@/lib/templates/contrato/artist-texts";
+import { clausulasDoContrato } from "@/lib/templates/contrato/clauses";
 import { contratanteSignatureHtml } from "@/lib/templates/contrato/signature";
 
 type ArtistData = ArtistTemplateData & Record<string, any>;
@@ -30,16 +30,12 @@ export async function buildCtr003(
     : "";
   const enderecoArtista = addr.rua
     ? `${addr.rua} Nº ${addr.numero || ""}, Bairro ${addr.bairro || ""}, ${addr.cidade || ""}/${addr.estado || ""}`
-    : "Rua das Folhagens Nº 280, Campo Grande/MS";
+    : "—";
   
   const dataEventoBr = formatData(d.data);
-  const dataEventoEn = d.data ? new Date(d.data).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' }) : dataEventoBr;
   
-  const textos = getTextosCategoria(artist.categoria);
   const horasNum = d.horas || 3;
   const horasFormatado = horasNum % 1 !== 0 ? `${Math.floor(horasNum)}:30` : `${horasNum}:00`;
-  const pessoasBanda = d.pessoasBanda || textos.pessoasDefault || 7;
-  const instruments = artist.instruments || "Bateria, Percussão, Guitarra, Baixo e Sanfona";
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -357,7 +353,7 @@ export async function buildCtr003(
                     <div class="meta-row"><strong>E :</strong> ${escapeHtml(d.contratanteEmail || "")}</div>
                 </div>
                 <div class="meta-right">
-                    Date: <span>${dataEventoEn}</span>
+                    Data: <span>${escapeHtml(dataEventoBr)}</span>
                 </div>
             </div>
             
@@ -369,50 +365,12 @@ export async function buildCtr003(
                 Pelo presente instrumento de prestação de serviços, de um lado qualificado como <strong>CONTRATANTE</strong>, <strong>${escapeHtml(d.contratanteNome || "")}</strong>, CPF: ${escapeHtml(d.contratanteCpfCnpj || "")}, e de outro lado como <strong>CONTRATADO</strong>, <strong>${escapeHtml(artist.name)}</strong>, inscrito sob o CNPJ: ${escapeHtml(artist.cnpj || "")}, residente na ${escapeHtml(enderecoArtista)}, celebram o presente termo mediante as cláusulas técnicas e operacionais dispostas abaixo:
             </div>
             
-            <div class="clauses-grid">
-                <div class="clause-block">
-                    <h4>01. Cronograma e Horário</h4>
-                    <p>O CONTRATADO compromete-se a executar a apresentação artística na data de <strong>${escapeHtml(dataEventoBr)}</strong>, iniciando às <strong>${escapeHtml(d.horario || "21:00")}h</strong>.</p>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>02. Local e Duração</h4>
-                    <p>O evento ocorrerá nas dependências do <strong>${escapeHtml(d.local || "")}, ${escapeHtml(d.cidadeEvento || "")}</strong>, com tempo total de <strong>${horasFormatado}hs</strong> de show.</p>
-                </div>
-
-                
-                <div class="clause-block">
-                    <h4>03. Formato do Show</h4>
-                    <p>O artista se apresentará no formato de banda completa contendo: ${escapeHtml(instruments)} para suporte cênico.</p>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>04. Logística e Camarim</h4>
-                    <p>Deslocamento terrestre e logística do artista estão cobertos.</p>
-                    <p class="clause-highlight">O fornecimento de alimentação e água para equipe (${pessoasBanda} pessoas) é de obrigação do CONTRATANTE.</p>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>05. Honorários do Artista</h4>
-                    <p>O show artístico é ajustado pelo valor global de ${escapeHtml(totalFmt)}.</p>
-                    <div class="financial-box">
-                        <div class="financial-row"><span>Cachê Artístico</span> <span>${escapeHtml(cacheFmt)}</span></div>
-                        <div class="financial-row total"><span>Total Líquido</span> <span>${escapeHtml(totalFmt)}</span></div>
-                    </div>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>06. Rescisão Unilateral</h4>
-                    <p>O cancelamento sem justa causa implicará em multa:</p>
-                    <p style="font-size: 6.5px; color:#b3b8c6; margin-top: 2.5px;">• 10% do valor total com até 15 dias de antecedência.</p>
-                    <p style="font-size: 6.5px; color:#b3b8c6;">• 50% do valor integral se cancelado no dia da apresentação.</p>
-                </div>
-
-                
-                <div class="clause-block grid-full-width">
-                    <h4>07. Condições de Faturamento e Chave PIX</h4>
-                    <p>O faturamento dar-se-á em duas etapas: <strong>50% no fechamento deste instrumento e 50% até uma semana antes do evento.</strong></p>
-                    <div class="financial-box" style="display: flex; justify-content: space-between; align-items: center;">
+            <div class="clauses-grid" style="display: block; column-count: 2; column-gap: 18px;">
+                ${clausulasDoContrato(artist, d).map((c, i) => `
+                <div class="clause-block" style="break-inside: avoid; margin-bottom: 8px;">
+                    <h4>${String(i + 1).padStart(2, "0")}. ${c.titulo}</h4>
+                    <p>${c.html}</p>
+                    ${c.id === "pagamento" ? `<div class="financial-box" style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
                             <strong style="font-size: 7px; color: #ffffff;">DADOS DE DEPÓSITO (PIX)</strong>
                             <p>Favorecido: ${escapeHtml(bank.titular || artist.legalName || artist.name || "")}  |  Chave CNPJ: ${escapeHtml(bank.pix || artist.pixKey || "")}</p>
@@ -421,24 +379,13 @@ export async function buildCtr003(
                             <strong style="font-size: 7px; color: #ffffff;">CONTA DE LIQUIDAÇÃO</strong>
                             <p>${escapeHtml(bank.banco || "")}  |  Conta Corrente: ${escapeHtml(bank.conta || "")}</p>
                         </div>
-                    </div>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>08. ECAD e Licenciamento</h4>
-                    <p>Alvarás de segurança física, bombeiros e licença de execução pública do ECAD competem exclusivamente ao CONTRATANTE.</p>
-                </div>
-                
-                <div class="clause-block">
-                    <h4>09. Legislação de Foro</h4>
-                    <p>Fica eleito o foro da comarca de ${escapeHtml(addr.cidade || "Campo Grande")}-${escapeHtml(addr.estado || "MS")} para dirimir eventuais litígios oriundos da interpretação deste contrato.</p>
-                </div>
+                    </div>` : ""}
+                </div>`).join("")}
             </div>
 
-            
             <div class="signatures-section">
                 <div class="sig-card" data-contratante-signature>
-                    ${contratanteSignatureHtml(d.nomeAssinaturaContratante) || `<div class="sig-handwritten">${escapeHtml(d.contratanteNome || "")}</div>`}
+                    ${contratanteSignatureHtml(d.nomeAssinaturaContratante) || `<div class="sig-handwritten">&nbsp;</div>`}
                     <div class="sig-line"></div>
                     <strong>${escapeHtml(d.contratanteNome || "")}</strong>
                     <span>Contratante</span>
@@ -459,8 +406,7 @@ export async function buildCtr003(
                         </svg>
                     </div>
                     <div class="footer-text">
-                        <span>${escapeHtml(artist.whatsapp || "(67) 99999-1234")}</span>
-                        <span>${escapeHtml(artist.phone || "(67) 3333-5678")}</span>
+                        <span>${escapeHtml(artist.whatsapp || "")}</span>
                     </div>
                 </div>
 
@@ -472,8 +418,8 @@ export async function buildCtr003(
                         </svg>
                     </div>
                     <div class="footer-text">
-                        <span>${escapeHtml(artist.email || "contato@artista.com.br")}</span>
-                        <span>www.${escapeHtml(artist.name.toLowerCase().replace(/\s+/g, ""))}.com.br</span>
+                        <span>${escapeHtml(artist.email || "")}</span>
+                        <span>${escapeHtml(artist.website || "")}</span>
                     </div>
                 </div>
                 
@@ -485,7 +431,7 @@ export async function buildCtr003(
                     </div>
                     <div class="footer-text" style="text-align: right;">
                         <span>${escapeHtml(addr.rua || "Rua das Folhagens, 280, Carandá")}</span>
-                        <span>${escapeHtml(addr.cidade || "Campo Grande")} - ${escapeHtml(addr.estado || "MS")}, ${escapeHtml(addr.cep || "79022-220")}</span>
+                        <span>${escapeHtml(addr.cidade || "Campo Grande")} - ${escapeHtml(addr.estado || "MS")}${addr.cep ? `, ${escapeHtml(addr.cep)}` : ""}</span>
                     </div>
                 </div>
             </footer>

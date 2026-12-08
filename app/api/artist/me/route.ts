@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { isAllowedAssetUrl, sanitizeHexColor } from "@/lib/security";
+import { invalidatePreviewHtmlCache } from "@/lib/templates/preview-data";
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -72,20 +74,56 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await req.json();
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Payload inválido" }, { status: 400 });
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
   logger.debug({ artistId: session.user.artistId, bodyKeys: Object.keys(body), action: "api.artist.me.PUT" }, "PUT /api/artist/me — body keys received");
 
   const update: Record<string, unknown> = {};
   for (const field of ALLOWED_FIELDS) {
     if (field in body) {
-      if (
-        (field === "address" || field === "bankInfo") &&
-        typeof body[field] === "object" &&
-        body[field] !== null
+      const val = body[field];
+      if (field === "logoUrl" || field === "backgroundUrl") {
+        if (val === null || val === "") {
+          update[field] = null;
+        } else if (typeof val === "string" && isAllowedAssetUrl(val)) {
+          update[field] = val;
+        } else {
+          return NextResponse.json({ error: `URL inválida para ${field}` }, { status: 400 });
+        }
+      } else if (field === "primaryColor" || field === "secondaryColor") {
+        const fallback = field === "primaryColor" ? "#000000" : "#ffffff";
+        const sanitized = sanitizeHexColor(val, "");
+        if (!sanitized) {
+          return NextResponse.json({ error: `Cor inválida para ${field}` }, { status: 400 });
+        }
+        update[field] = sanitized || fallback;
+      } else if (
+        field === "orcamentoFontScale" ||
+        field === "contratoFontScale" ||
+        field === "orcamentoLogoScale" ||
+        field === "contratoLogoScale"
       ) {
-        update[field] = body[field];
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 50 || num > 200) {
+          return NextResponse.json({ error: `Escala inválida para ${field}` }, { status: 400 });
+        }
+        update[field] = Math.round(num);
+      } else if (
+        (field === "address" || field === "bankInfo") &&
+        typeof val === "object" &&
+        val !== null
+      ) {
+        update[field] = val;
       } else {
-        update[field] = body[field];
+        update[field] = val;
       }
     }
   }
@@ -102,6 +140,8 @@ export async function PUT(req: NextRequest) {
     data: update,
     select: { id: true },
   });
+
+  invalidatePreviewHtmlCache(session.user.artistId);
 
   logger.debug({ artistId: session.user.artistId, id: artist.id, action: "api.artist.me.PUT" }, "PUT /api/artist/me — success");
   return NextResponse.json({ ok: true, id: artist.id, artist });

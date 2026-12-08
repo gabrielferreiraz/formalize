@@ -2,13 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requestLogger, getRequestId } from "@/lib/logger";
 import { sendWhatsAppTextMessage, formatWhatsAppNumber } from "@/lib/whatsapp";
+import { findUserByEmail } from "@/lib/user-email";
+import { generateResetToken } from "@/lib/password";
 
 const TOKEN_TTL_HOURS = 2;
 
-// Simple in-memory rate limit: 3 requests per IP per 15 min
+// Bounded in-memory rate limit: 3 requests per IP per 15 min
 const ipMap = new Map<string, { count: number; resetAt: number }>();
 function rateLimit(ip: string): boolean {
   const now = Date.now();
+  if (ipMap.size > 1000) {
+    ipMap.forEach((v, k) => {
+      if (v.resetAt < now) ipMap.delete(k);
+    });
+  }
   const entry = ipMap.get(ip);
   if (!entry || entry.resetAt < now) {
     ipMap.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
@@ -47,20 +54,18 @@ export async function POST(req: NextRequest) {
   }
 
   // Always return success to avoid user enumeration
-  const user = await prisma.user.findFirst({
-    where: { email: email.toLowerCase().trim() },
-    select: { id: true, artistId: true },
-  });
+  const user = await findUserByEmail(email);
 
   if (user) {
     try {
       await prisma.passwordResetToken.deleteMany({
-        where: { email: email.toLowerCase().trim(), usedAt: null },
+        where: { email: user.email, usedAt: null },
       });
 
       const resetToken = await prisma.passwordResetToken.create({
         data: {
-          email: email.toLowerCase().trim(),
+          email: user.email,
+          token: generateResetToken(),
           expiresAt: new Date(Date.now() + TOKEN_TTL_HOURS * 60 * 60 * 1000),
         },
       });
@@ -91,12 +96,14 @@ export async function POST(req: NextRequest) {
             log.error({ err }, "Error sending WhatsApp message for password reset");
           }
 
-          // Notify admin — fire and forget
-          const adminNumber = process.env.ADMIN_NOTIFY_WHATSAPP ?? "5567981783902";
-          sendWhatsAppTextMessage({
-            number: adminNumber,
-            message: `🔑 *Reset de senha solicitado*\n\n*${artist.name}* solicitou redefinição de senha no Formalize.`,
-          }).catch(() => {});
+          // Notify admin — fire and forget (only when configured via env)
+          const adminNumber = process.env.ADMIN_NOTIFY_WHATSAPP;
+          if (adminNumber) {
+            sendWhatsAppTextMessage({
+              number: adminNumber,
+              message: `🔑 *Reset de senha solicitado*\n\n*${artist.name}* solicitou redefinição de senha no Formalize.`,
+            }).catch(() => {});
+          }
         }
       }
     } catch (err) {

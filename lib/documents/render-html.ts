@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { fetchWithCache } from "@/lib/cache";
 import { buildTemplate } from "@/lib/templates";
 import { logger } from "@/lib/logger";
+import { stripReservedDocumentKeys } from "@/lib/security";
 
 export const DOC_TYPE_TO_TEMPLATE: Partial<Record<DocumentType, "orcamento" | "contrato">> = {
   BUDGET: "orcamento",
@@ -55,7 +56,7 @@ export async function resolveDocumentHtml(
 
     // O template visual escolhido (artist.contratoTemplate) manda no design
     // do PDF — ver comentário em lib/templates/index.ts#buildTemplate.
-    const buildData: Record<string, unknown> = data;
+    const buildData: Record<string, unknown> = stripReservedDocumentKeys(data);
 
     // Logo/background quebrados (URL fora do ar, deletada do R2 etc.) não
     // podem derrubar o documento inteiro — degrada pra "sem logo" e loga.
@@ -80,7 +81,19 @@ export async function resolveDocumentHtml(
 
     return await buildTemplate(
       templateType,
-      artist,
+      {
+        ...artist,
+        // mesmos ajustes de escala usados no PDF original
+        ...(isContrato
+          ? {
+              contratoFontScale: (data.fontScale as number) ?? artist.contratoFontScale,
+              contratoLogoScale: (data.logoScale as number) ?? artist.contratoLogoScale,
+            }
+          : {
+              orcamentoFontScale: (data.fontScale as number) ?? artist.orcamentoFontScale,
+              orcamentoLogoScale: (data.logoScale as number) ?? artist.orcamentoLogoScale,
+            }),
+      },
       buildData,
       undefined,
       preloaded,

@@ -1,8 +1,9 @@
-﻿import crypto from "crypto";
+import crypto from "crypto";
 import { escapeHtml, formatData, valorPorExtenso } from "@/lib/templates/utils";
 import type { ArtistTemplateData, AssetResult } from "@/lib/templates/types";
 import { interpolarClausula, type ClausulaContrato, type ClausulaVars } from "@/lib/contrato-clausulas";
 import { contratanteSignatureHtml } from "@/lib/templates/contrato/signature";
+import { sanitizeClauseHtml, sanitizeHexColor, sanitizeImageMime } from "@/lib/security";
 
 type ArtistData = ArtistTemplateData & Record<string, any>;
 
@@ -53,7 +54,7 @@ export function buildVars(artist: ArtistData, data: Record<string, any>): Clausu
     valorTotalFormatado:     fmt(valorTotal),
     valorTotalExtenso:       valorPorExtenso(valorTotal),
     formaPagamento:          escapeHtml(data.formaPagamento || ""),
-    pessoasBanda:            String(data.pessoasBanda || 7),
+    pessoasBanda:            escapeHtml(String(data.pessoasBanda || 7)),
     transporteTexto,
     foro:                    escapeHtml(foro),
   };
@@ -68,9 +69,9 @@ export async function buildFromClausulas(
   titulo?: string,
 ): Promise<string> {
   const vars = buildVars(artist, data);
-  const primaryColor = artist.primaryColor || "#E8A045";
+  const primaryColor = sanitizeHexColor(artist.primaryColor, "#E8A045");
   const fontScale = (artist.contratoFontScale || 100) / 52;
-  const logoMime = logo?.mime || "image/png";
+  const logoMime = sanitizeImageMime(logo?.mime);
   const logoBase64 = logo?.base64 || "";
   const addr = (artist.address as any) || {};
   const bank = (artist.bankInfo as any) || {};
@@ -87,7 +88,7 @@ export async function buildFromClausulas(
   const activeClauses = clausulas.filter((c) => c.ativa).sort((a, b) => a.ordem - b.ordem);
 
   const clausulaHtml = activeClauses.map((cl) => {
-    const corpo = interpolarClausula(cl.corpo, vars);
+    const corpo = sanitizeClauseHtml(interpolarClausula(cl.corpo, vars));
     if (cl.tipo === "obs") {
       return `<div class="obs">${corpo}</div>`;
     }
